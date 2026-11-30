@@ -1,14 +1,13 @@
 #!/bin/sh
-# Curing Dashboard – the one scheduler script. Ofelia runs it once at each run minute (job "curing");
-# it works out from the clock (container timezone IST) which jobs are due and runs them in order:
+# Curing Dashboard – the one scheduler script. Ofelia runs it once an hour at :30 (job "curing"),
+# and each run does these jobs in order (container timezone IST):
 #
-#   sync  :05, :35     Curing Sheet + Sioplas drum sheet -> dashboard, then the rules, which queue the WhatsApp alerts
-#   sfg   :20, :50     SFG Dashboard API (factory LAN) -> table sfg_production: the drums received on the Sioplas lines
-#   w6    :45          "Boiler reading missed": a shift that ended with no boiler reading / tank reading
-#   w3    :50          "Curing Log not updated" watch (after sfg in the same run)
-#   w7    08:15        daily MD summary (the job itself sends at most one a day)
+#   sfg   SFG Dashboard API (factory LAN) -> table sfg_production: the drums received on the Sioplas lines
+#   sync  Curing Sheet + Sioplas drum sheet -> dashboard, then the rules, which queue the WhatsApp alerts
+#   w6    "Boiler reading missed": a shift that ended with no boiler reading / tank reading
+#   w3    "Curing Log not updated" watch
+#   w7    daily MD summary – only in the 08:30 run (the job itself sends at most one a day)
 #
-# A minute added here must be added to the schedule of job "curing" in ofelia/config.ini too.
 # By hand:  curing-job.sh sync w3   runs those jobs now, whatever the time.
 #
 # Every job except sfg is  POST $CURING_SERVER/api/jobs/<job>  (app/api/jobs/[job]/route.ts).
@@ -83,22 +82,12 @@ run_sfg() {
   post "$url" "$body"
 }
 
-# The jobs due at this minute (the table at the top).
-due() {
-  m=$(date +%M)
-  h=$(date +%H)
-  case "$m" in
-    05 | 35) echo sync ;;
-    20) echo sfg ;;
-    45) echo w6 ;;
-    50) echo sfg w3 ;;
-    15) if [ "$h" = 08 ]; then echo w7; fi ;;
-  esac
-}
-
+# Every hourly run: all jobs; the MD summary only in the 08:xx run.
 jobs="$*"
-[ -n "$jobs" ] || jobs=$(due)
-[ -n "$jobs" ] || { echo "Nothing due at $(date +%H:%M)"; exit 0; }
+if [ -z "$jobs" ]; then
+  jobs="sfg sync w6 w3"
+  if [ "$(date +%H)" = 08 ]; then jobs="$jobs w7"; fi
+fi
 
 failed=""
 for job in $jobs; do
