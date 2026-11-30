@@ -18,6 +18,7 @@ Every link is HTTPS-only and protected by **Cloudflare Access** (login) before a
 | Inspection | https://inspection.gmdalui.co.in | http://192.168.1.190:5123 |
 | Email Dashboard | https://email-dash.gmdalui.co.in | http://192.168.1.190:6002 |
 | Invoice | https://invoice.gmdalui.co.in | http://192.168.1.190:6004 |
+| Invoice Backend API (n8n callbacks) | https://invoice-api.gmdalui.co.in | http://192.168.1.190:6005 |
 | Transporter & Delivery | https://transport.gmdalui.co.in | http://192.168.1.190:6010 |
 | CEEBUILD Item | https://ceebuild.gmdalui.co.in | http://192.168.1.190:6011 |
 | Sheet Automation | https://sheets.gmdalui.co.in | http://192.168.1.190:6321 |
@@ -26,7 +27,7 @@ Every link is HTTPS-only and protected by **Cloudflare Access** (login) before a
 
 ## How login works (staff)
 1. Open any link above in a browser (phone or laptop, any network).
-2. Cloudflare "Sign in" page → enter your **@laserpowerinfra.com** email → **Send me a code**.
+2. Cloudflare "Sign in" page → sign in with Google. Since 30-Nov-2026 **any email** is allowed (company and external, e.g. Gmail); set `CF_ALLOW_ANY_EMAIL=0` and rerun `m15_setup.py` to go back to @laserpowerinfra.com only.
 3. Enter the 6-digit code from your mailbox → the dashboard opens. Session lasts 24 h.
 4. Emails from any other domain never receive a code. The dashboard's own login (if any) still applies after this.
 
@@ -45,6 +46,13 @@ plus its **own** service token `n8n-whatsapp-notifier` (headers in `C:\Users\Nil
 n8n sends both CF-Access headers, plus Evolution's own `apikey` header for Evolution calls
 (e.g. `POST https://whatsapp.gmdalui.co.in/message/sendText/<instance>`).
 This token is refused (403) on every other dashboard, including Enquiry. Valid 1 year (renew before 22-Nov-2027).
+
+## Machine access (n8n) – Invoice backend (added 25-Nov-2026, replaces ngrok)
+`invoice-api.gmdalui.co.in` → backend :6005 is its own Access app, "Invoice Backend API": staff login as above,
+plus its **own** service token `n8n-invoice-api` (headers in `C:\Users\Niloy Paul\cf-invoice-service-token-gmdalui.co.in.txt`).
+n8n workflow "M_IN_" POSTs `/agentError`, `/excutedSucess`, `/notfound` here with both CF-Access headers.
+Tested 25-Nov: token → 200, no token → 302, wrong secret → 401, Ceebuild token → 403, this token on invoice.gmdalui.co.in → 403.
+Valid 1 year (renew before 25-Nov-2027).
 
 ## Tests (20-Nov-2026)
 | Test | Result |
