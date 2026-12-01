@@ -28,6 +28,7 @@ ROUTES = [  # subdomain, port, label
     ("sheets", 6321, "Sheet Automation UI"),
     ("notifier", 6025, "Notification Service API"),
     ("whatsapp", 6026, "WhatsApp (Evolution API + manager)"),
+    ("project", 3070, "Project & Modification Dashboard (LASER/UIC)"),
 ]
 # Hostnames with their own Access app (staff + n8n service token), not in "Laser Office Dashboards".
 WHATSAPP_HOSTS = ("notifier", "whatsapp")
