@@ -29,6 +29,7 @@ DATABASES=(
     "ceebuild-items"
     "tender-executive-dashboard-production"
     "gmd_gem_ids"
+    "n8n"
     # "test"
     # "osevents"
     "better_erp"
@@ -140,13 +141,12 @@ for DATABASE in "${DATABASES[@]}"; do
         continue
     fi
 
-    ---------------------------
-    Delete local backup
-    only after successful
-    network copy
-    ---------------------------
+    # ---------------------------
+    # Delete local backup
+    # only after successful
+    # network copy
+    # ---------------------------
 
-    Disabled temporarily to inspect local backups
     echo "Removing local backup..."
     
     if rm -f "$LOCAL_BACKUP"; then

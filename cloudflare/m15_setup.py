@@ -7,6 +7,9 @@ TOKEN = open(os.path.join(HOME, TOKEN_FILE), encoding="utf-8-sig").read().strip(
 API = "https://api.cloudflare.com/client/v4"
 ZONE_NAME = os.environ.get("CF_ZONE", "gmdalui.co.in")
 LOGIN_EMAIL_DOMAINS = os.environ.get("CF_LOGIN_DOMAINS", "laserpowerinfra.com").split(",")
+# Any email may log in (outside people with Gmail etc., not only @laserpowerinfra.com).
+# Set CF_ALLOW_ANY_EMAIL=0 to go back to company emails only.
+ALLOW_ANY_EMAIL = os.environ.get("CF_ALLOW_ANY_EMAIL", "1") != "0"
 SERVER = "192.168.1.190"
 TUNNEL_NAME = "laser-office-server"
 ROUTES = [  # subdomain, port, label
@@ -19,14 +22,21 @@ ROUTES = [  # subdomain, port, label
     ("inspection", 5123, "Inspection Dashboard"),
     ("email-dash", 6002, "Email Dashboard"),
     ("invoice", 6004, "Invoice"),
+    ("invoice-api", 6005, "Invoice Backend API (n8n callbacks)"),
     ("transport", 6010, "Transporter And Delivery Logs"),
     ("ceebuild", 6011, "CEEBUILD Item Dashboard"),
     ("sheets", 6321, "Sheet Automation UI"),
     ("notifier", 6025, "Notification Service API"),
     ("whatsapp", 6026, "WhatsApp (Evolution API + manager)"),
+    ("project", 3070, "Project & Modification Dashboard (LASER/UIC)"),
+    ("n8n", 5678, "n8n (editor: staff login; /webhook: public)"),
 ]
+# Bound to 127.0.0.1 on the server (n8n repo docker-compose.yml), so the tunnel reaches them via localhost.
+LOCALHOST_ONLY = ("n8n",)
 # Hostnames with their own Access app (staff + n8n service token), not in "Laser Office Dashboards".
 WHATSAPP_HOSTS = ("notifier", "whatsapp")
+# Invoice backend: own Access app (staff + n8n service token), replaces the old ngrok tunnel to :6005.
+INVOICE_API_HOSTS = ("invoice-api",)
 # Staff log in with Google (no email code) on every app when HOME\cf-google-oauth.txt exists
 # (line 1 client id, line 2 client secret; Google redirect URI
 # https://<team>.cloudflareaccess.com/cdn-cgi/access/callback). Without it everything stays on the email OTP.
@@ -118,7 +128,18 @@ else:
     open(cb_st_path, "w").write(f"CF-Access-Client-Id: {cb_st['client_id']}\nCF-Access-Client-Secret: {cb_st['client_secret']}\n")
     print("service token created; headers saved to", cb_st_path)
 
-# 5. Access apps (email OTP, @laserpowerinfra.com)
+# 4d. service token for n8n -> Invoice backend (/agentError, /notfound, /excutedSucess callbacks)
+inv_st_name = "n8n-invoice-api"
+inv_sts = [t for t in cf("GET", f"/accounts/{AID}/access/service_tokens") if t["name"] == inv_st_name]
+inv_st_path = os.path.join(HOME, f"cf-invoice-service-token-{ZONE_NAME}.txt")
+if inv_sts:
+    inv_st = inv_sts[0]; print("service token exists", inv_st["client_id"])
+else:
+    inv_st = cf("POST", f"/accounts/{AID}/access/service_tokens", {"name": inv_st_name, "duration": "8760h"})
+    open(inv_st_path, "w").write(f"CF-Access-Client-Id: {inv_st['client_id']}\nCF-Access-Client-Secret: {inv_st['client_secret']}\n")
+    print("service token created; headers saved to", inv_st_path)
+
+# 5. Access apps (login: Google, or email OTP; any email unless CF_ALLOW_ANY_EMAIL=0)
 idps = cf("GET", f"/accounts/{AID}/access/identity_providers")
 otp = [i for i in idps if i["type"] == "onetimepin"]
 if not otp:  # staff log in with an email one-time code (not "Cloudflare account" login)
@@ -126,7 +147,7 @@ if not otp:  # staff log in with an email one-time code (not "Cloudflare account
     print("created login method: email one-time PIN")
 otp_ids = [otp[0]["id"]]
 
-# Google login (type "google"; the staff policy below still limits it to @laserpowerinfra.com).
+# Google login (type "google"; staff_policy below decides which emails get in).
 google_ids = []
 if os.path.exists(GOOGLE_OAUTH_FILE):
     gid, gsecret = [l.strip() for l in open(GOOGLE_OAUTH_FILE, encoding="utf-8-sig").read().strip().splitlines()[:2]]
@@ -140,8 +161,11 @@ if os.path.exists(GOOGLE_OAUTH_FILE):
         print("created login method: Google")
 else:
     print("no", GOOGLE_OAUTH_FILE, "- Google login skipped, those hosts stay on the email code")
-staff_policy = {"name": "Company email (" + ", ".join("@" + d for d in LOGIN_EMAIL_DOMAINS) + ")", "decision": "allow",
-                "include": [{"email_domain": {"domain": d}} for d in LOGIN_EMAIL_DOMAINS]}
+if ALLOW_ANY_EMAIL:
+    staff_policy = {"name": "Any email (company + external)", "decision": "allow", "include": [{"everyone": {}}]}
+else:
+    staff_policy = {"name": "Company email (" + ", ".join("@" + d for d in LOGIN_EMAIL_DOMAINS) + ")", "decision": "allow",
+                    "include": [{"email_domain": {"domain": d}} for d in LOGIN_EMAIL_DOMAINS]}
 apps = {a["name"]: a for a in cf("GET", f"/accounts/{AID}/access/apps")}
 
 
@@ -159,7 +183,7 @@ def upsert_app(name, hosts, policies):
 
 
 upsert_app("Laser Office Dashboards",
-           [f"{s}.{ZONE_NAME}" for s, _, _ in ROUTES if s != "enquiry" and s not in WHATSAPP_HOSTS], [staff_policy])
+           [f"{s}.{ZONE_NAME}" for s, _, _ in ROUTES if s != "enquiry" and s not in WHATSAPP_HOSTS and s not in INVOICE_API_HOSTS], [staff_policy])
 upsert_app("Enquiry to Quotation", [f"enquiry.{ZONE_NAME}"],
            [staff_policy, {"name": "n8n / Claude service token", "decision": "non_identity",
                            "include": [{"service_token": {"token_id": st["id"]}}]}])
@@ -168,14 +192,23 @@ upsert_app("WhatsApp Notifier", [f"{s}.{ZONE_NAME}" for s in WHATSAPP_HOSTS],
            [staff_policy, {"name": "n8n WhatsApp service token", "decision": "non_identity",
                            "include": [{"service_token": {"token_id": wa_st["id"]}}]}])
 
+upsert_app("Invoice Backend API", [f"{s}.{ZONE_NAME}" for s in INVOICE_API_HOSTS],
+           [staff_policy, {"name": "n8n Invoice service token", "decision": "non_identity",
+                           "include": [{"service_token": {"token_id": inv_st["id"]}}]}])
+
 # Path app (more specific than the hostname app): only the n8n service token reaches /api/n8n.
 # The dashboard checks its own x-api-key on these routes as well.
 upsert_app("Ceebuild n8n API", [f"ceebuild.{ZONE_NAME}/api/n8n"],
            [{"name": "n8n Ceebuild service token", "decision": "non_identity",
              "include": [{"service_token": {"token_id": cb_st["id"]}}]}])
 
+# Path app: outside services call n8n webhooks without a login; the editor stays behind the staff login.
+upsert_app("n8n webhooks", [f"n8n.{ZONE_NAME}/webhook"],
+           [{"name": "Public webhooks", "decision": "bypass", "include": [{"everyone": {}}]}])
+
 # 6. ingress LAST: only after Access apps protect every hostname
-ingress = [{"hostname": f"{s}.{ZONE_NAME}", "service": f"http://{SERVER}:{p}", "originRequest": {}} for s, p, _ in ROUTES]
+ingress = [{"hostname": f"{s}.{ZONE_NAME}", "service": f"http://{'localhost' if s in LOCALHOST_ONLY else SERVER}:{p}",
+            "originRequest": {}} for s, p, _ in ROUTES]
 ingress.append({"service": "http_status:404"})
 cf("PUT", f"/accounts/{AID}/cfd_tunnel/{TID}/configurations", {"config": {"ingress": ingress}})
 print("ingress set:", len(ROUTES), "hostnames")
@@ -185,8 +218,10 @@ state = {"account_id": AID, "zone_id": ZID, "tunnel_id": TID, "tunnel_name": TUN
          "service_token_client_id": st["client_id"], "service_token_id": st["id"],
          "whatsapp_service_token_client_id": wa_st["client_id"], "whatsapp_service_token_id": wa_st["id"],
          "ceebuild_service_token_client_id": cb_st["client_id"], "ceebuild_service_token_id": cb_st["id"],
+         "invoice_service_token_client_id": inv_st["client_id"], "invoice_service_token_id": inv_st["id"],
          "team_domain": cf("GET", f"/accounts/{AID}/access/organizations").get("auth_domain"),
-         "routes": {f"https://{s}.{ZONE_NAME}": f"http://{SERVER}:{p}  ({l})" for s, p, l in ROUTES}}
+         "routes": {f"https://{s}.{ZONE_NAME}": f"http://{'localhost' if s in LOCALHOST_ONLY else SERVER}:{p}  ({l})"
+                    for s, p, l in ROUTES}}
 out = os.path.join(HOME, r"Desktop\ALL PROJECT\infrastructure\docs\m15-cloudflare-state-" + ZONE_NAME + ".json")
 json.dump(state, open(out, "w"), indent=2)
 print("state (no secrets) ->", out)
