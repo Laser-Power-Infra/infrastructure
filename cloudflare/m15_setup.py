@@ -29,7 +29,10 @@ ROUTES = [  # subdomain, port, label
     ("notifier", 6025, "Notification Service API"),
     ("whatsapp", 6026, "WhatsApp (Evolution API + manager)"),
     ("project", 3070, "Project & Modification Dashboard (LASER/UIC)"),
+    ("n8n", 5678, "n8n (editor: staff login; /webhook: public)"),
 ]
+# Bound to 127.0.0.1 on the server (n8n repo docker-compose.yml), so the tunnel reaches them via localhost.
+LOCALHOST_ONLY = ("n8n",)
 # Hostnames with their own Access app (staff + n8n service token), not in "Laser Office Dashboards".
 WHATSAPP_HOSTS = ("notifier", "whatsapp")
 # Invoice backend: own Access app (staff + n8n service token), replaces the old ngrok tunnel to :6005.
@@ -199,8 +202,13 @@ upsert_app("Ceebuild n8n API", [f"ceebuild.{ZONE_NAME}/api/n8n"],
            [{"name": "n8n Ceebuild service token", "decision": "non_identity",
              "include": [{"service_token": {"token_id": cb_st["id"]}}]}])
 
+# Path app: outside services call n8n webhooks without a login; the editor stays behind the staff login.
+upsert_app("n8n webhooks", [f"n8n.{ZONE_NAME}/webhook"],
+           [{"name": "Public webhooks", "decision": "bypass", "include": [{"everyone": {}}]}])
+
 # 6. ingress LAST: only after Access apps protect every hostname
-ingress = [{"hostname": f"{s}.{ZONE_NAME}", "service": f"http://{SERVER}:{p}", "originRequest": {}} for s, p, _ in ROUTES]
+ingress = [{"hostname": f"{s}.{ZONE_NAME}", "service": f"http://{'localhost' if s in LOCALHOST_ONLY else SERVER}:{p}",
+            "originRequest": {}} for s, p, _ in ROUTES]
 ingress.append({"service": "http_status:404"})
 cf("PUT", f"/accounts/{AID}/cfd_tunnel/{TID}/configurations", {"config": {"ingress": ingress}})
 print("ingress set:", len(ROUTES), "hostnames")
@@ -212,7 +220,8 @@ state = {"account_id": AID, "zone_id": ZID, "tunnel_id": TID, "tunnel_name": TUN
          "ceebuild_service_token_client_id": cb_st["client_id"], "ceebuild_service_token_id": cb_st["id"],
          "invoice_service_token_client_id": inv_st["client_id"], "invoice_service_token_id": inv_st["id"],
          "team_domain": cf("GET", f"/accounts/{AID}/access/organizations").get("auth_domain"),
-         "routes": {f"https://{s}.{ZONE_NAME}": f"http://{SERVER}:{p}  ({l})" for s, p, l in ROUTES}}
+         "routes": {f"https://{s}.{ZONE_NAME}": f"http://{'localhost' if s in LOCALHOST_ONLY else SERVER}:{p}  ({l})"
+                    for s, p, l in ROUTES}}
 out = os.path.join(HOME, r"Desktop\ALL PROJECT\infrastructure\docs\m15-cloudflare-state-" + ZONE_NAME + ".json")
 json.dump(state, open(out, "w"), indent=2)
 print("state (no secrets) ->", out)
