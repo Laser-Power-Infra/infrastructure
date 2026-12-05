@@ -31,6 +31,7 @@ DATABASES=(
     "gmd_gem_ids"
     # "test"
     # "osevents"
+    "better_erp"
 )
 
 # ===========================
