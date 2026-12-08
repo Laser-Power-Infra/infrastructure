@@ -89,8 +89,9 @@ ROUTES = [  # subdomain, port, label
     ("project", 3070, "Project & Modification Dashboard (LASER/UIC)"),
     ("n8n", 5678, "n8n (editor: staff login; /webhook: public)"),
 ]
-# Bound to 127.0.0.1 on the server (n8n repo docker-compose.yml), so the tunnel reaches them via localhost.
-LOCALHOST_ONLY = ("n8n",)
+# Services listed here are bound to 127.0.0.1 only and reached via localhost. n8n is now bound to the server IP
+# (N8N_BIND_ADDR in the n8n repo .env), so it goes through SERVER like the rest.
+LOCALHOST_ONLY = ()
 # Hostnames with their own Access app (staff + n8n service token), not in "Laser Office Dashboards".
 WHATSAPP_HOSTS = ("notifier", "whatsapp")
 # Invoice backend: own Access app (staff + n8n service token), replaces the old ngrok tunnel to :6005.
