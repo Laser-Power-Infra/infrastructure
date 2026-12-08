@@ -34,22 +34,22 @@ Every link is HTTPS-only and protected by **Cloudflare Access** (login) before a
 ## Machine access (n8n / Claude) – Enquiry to Quotation only
 Send two headers with every request to `https://enquiry.gmdalui.co.in/...`:
 ```
-CF-Access-Client-Id: <from C:\Users\Niloy Paul\cf-enquiry-service-token-gmdalui.co.in.txt>
-CF-Access-Client-Secret: <same file>
+CF-Access-Client-Id: <CF_ENQUIRY_CLIENT_ID in infrastructure/.env>
+CF-Access-Client-Secret: <CF_ENQUIRY_CLIENT_SECRET in infrastructure/.env>
 ```
 Store them as an n8n "Header Auth" credential – never in workflow JSON. Token valid 1 year (renew before 20-Nov-2027).
 The token is refused (403) on every other dashboard.
 
 ## Machine access (n8n) – WhatsApp Notifier (added 22-Nov-2026)
 `notifier.gmdalui.co.in` and `whatsapp.gmdalui.co.in` are one Access app, "WhatsApp Notifier": staff login as above,
-plus its **own** service token `n8n-whatsapp-notifier` (headers in `C:\Users\Niloy Paul\cf-whatsapp-service-token-gmdalui.co.in.txt`).
+plus its **own** service token `n8n-whatsapp-notifier` (`CF_WHATSAPP_CLIENT_ID` / `CF_WHATSAPP_CLIENT_SECRET` in `infrastructure/.env`).
 n8n sends both CF-Access headers, plus Evolution's own `apikey` header for Evolution calls
 (e.g. `POST https://whatsapp.gmdalui.co.in/message/sendText/<instance>`).
 This token is refused (403) on every other dashboard, including Enquiry. Valid 1 year (renew before 22-Nov-2027).
 
 ## Machine access (n8n) – Invoice backend (added 25-Nov-2026, replaces ngrok)
 `invoice-api.gmdalui.co.in` → backend :6005 is its own Access app, "Invoice Backend API": staff login as above,
-plus its **own** service token `n8n-invoice-api` (headers in `C:\Users\Niloy Paul\cf-invoice-service-token-gmdalui.co.in.txt`).
+plus its **own** service token `n8n-invoice-api` (`CF_INVOICE_CLIENT_ID` / `CF_INVOICE_CLIENT_SECRET` in `infrastructure/.env`).
 n8n workflow "M_IN_" POSTs `/agentError`, `/excutedSucess`, `/notfound` here with both CF-Access headers.
 Tested 25-Nov: token → 200, no token → 302, wrong secret → 401, Ceebuild token → 403, this token on invoice.gmdalui.co.in → 403.
 Valid 1 year (renew before 25-Nov-2027).
@@ -88,5 +88,6 @@ DNS for **gmdalui.co.in is now managed in Cloudflare** (Puja's account). Any new
 
 ## Files
 - Setup script (idempotent): `infrastructure/cloudflare/m15_setup.py`
-- IDs (no secrets): `infrastructure/docs/m15-cloudflare-state-gmdalui.co.in.json`
-- Secrets (not in project): `C:\Users\Niloy Paul\cf-token-puja.txt`, `cf-tunnel-token-gmdalui.co.in.txt`, `cf-enquiry-service-token-gmdalui.co.in.txt`
+- Run log (every run appended, with IDs and routes; no secrets): `infrastructure/cloudflare/secrets/m15-run-log.txt`
+- Secrets: `infrastructure/.env` (git-ignored). Read by the script: `CLOUDFLARE_TOKEN`, `CF_GOOGLE_CLIENT_ID` / `_SECRET`.
+  Written by the script when Cloudflare creates them: `CF_TUNNEL_TOKEN`, `CF_<ENQUIRY|WHATSAPP|CEEBUILD|INVOICE>_CLIENT_ID` / `_SECRET`.
