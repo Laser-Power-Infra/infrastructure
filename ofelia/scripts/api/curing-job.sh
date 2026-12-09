@@ -2,7 +2,8 @@
 # Curing Dashboard – the one scheduler script. Ofelia runs it once an hour at :30 (job "curing"),
 # and each run does these jobs in order (container timezone IST):
 #
-#   sfg   SFG Dashboard API (factory LAN) -> table sfg_production: the drums received on the Sioplas lines
+#   sfg   SFG Dashboard API (factory LAN) -> table sfg_production: the drums received on the Sioplas lines,
+#         and the unload time of a drum (ERP "Entered" time, or the uploaded time of its Work-on-Grid entry)
 #   sync  Curing Sheet + Sioplas drum sheet -> dashboard, then the rules, which queue the WhatsApp alerts
 #   w6    "Boiler reading missed": a shift that ended with no boiler reading / tank reading
 #   w3    "Curing Log not updated" watch
@@ -78,6 +79,18 @@ run_sfg() {
     sed -e 's/^\[//' -e 's/\]$//' -e 's/},{/}\n{/g' "$raw" \
       | { grep -E '"GODOWN_CODE":"G0(246|276|379|399)"' || true; } \
       | tr '\n' ',' | sed 's/,$//'
+    printf '],"grid":['
+    # Work-on-Grid production entries (about 5,000 rows, 8 MB): only id, date and uploaded_time go on,
+    # for every row. The id is the drum's Grid entry ID and the uploaded time its unload time; the app
+    # picks the drums. A row the pattern cannot read is left out, so the body stays valid JSON.
+    # If this table does not answer, the ERP rows above are still posted.
+    if wget -qO "$raw" -T 120 "${api}/grid_production?limit=100000"; then
+      sed -e 's/},{/}\n{/g' "$raw" \
+        | sed -n 's/^.*"date":"\([0-9-]*\)".*"id":"\([0-9]*\)".*"uploaded_time":"\([0-9: -]*\)".*$/{"id":"\2","date":"\1","uploaded_time":"\3"}/p' \
+        | tr '\n' ',' | sed 's/,$//'
+    else
+      echo "WARN: ${api}/grid_production did not answer; unload times from Work-on-Grid are skipped in this run" >&2
+    fi
     printf ']}'
   } > "$body"
   probe "$url" || return 1
