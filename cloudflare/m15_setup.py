@@ -88,7 +88,10 @@ ROUTES = [  # subdomain, port, label
     ("whatsapp", 6026, "WhatsApp (Evolution API + manager)"),
     ("project", 3070, "Project & Modification Dashboard (LASER/UIC)"),
     ("n8n", 5678, "n8n (editor: staff login; /webhook: public)"),
+    ("sfg-api", 8090, "SFG API (public, no Cloudflare login)"),
 ]
+# No Access app at all: anyone on the internet reaches these, so the service must check its own key.
+PUBLIC_HOSTS = ("sfg-api",)
 # Services listed here are bound to 127.0.0.1 only and reached via localhost. n8n is now bound to the server IP
 # (N8N_BIND_ADDR in the n8n repo .env), so it goes through SERVER like the rest.
 LOCALHOST_ONLY = ()
@@ -199,7 +202,7 @@ def upsert_app(name, hosts, policies):
 
 
 upsert_app("Laser Office Dashboards",
-           [f"{s}.{ZONE_NAME}" for s, _, _ in ROUTES if s != "enquiry" and s not in WHATSAPP_HOSTS and s not in INVOICE_API_HOSTS], [staff_policy])
+           [f"{s}.{ZONE_NAME}" for s, _, _ in ROUTES if s != "enquiry" and s not in WHATSAPP_HOSTS + INVOICE_API_HOSTS + PUBLIC_HOSTS], [staff_policy])
 upsert_app("Enquiry to Quotation", [f"enquiry.{ZONE_NAME}"],
            [staff_policy, {"name": "n8n / Claude service token", "decision": "non_identity",
                            "include": [{"service_token": {"token_id": st["id"]}}]}])
