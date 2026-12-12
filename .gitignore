@@ -13,3 +13,5 @@ minio-data
 clickhouse_data
 clickhouse-logs
 postgres-backups
+
+cloudflare/secrets
