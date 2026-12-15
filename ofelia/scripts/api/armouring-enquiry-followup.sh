@@ -1,8 +1,8 @@
 #!/bin/sh
 # Usage: armouring-enquiry-followup.sh  -- POSTs to $ARMOURING_APP_SERVER/api/jobs/enquiry-followup
 # WhatsApp enquiry follow-up of the armouring dashboard: each allocated person gets ONE
-# enquiry with an editable field still empty (Purchase first) and a link to its form. The same docket
-# goes again on every run until every field is filled, then the next one.
+# enquiry whose Status is empty (Purchase first) with a link to its form. The same docket
+# goes again on every run until its Status is filled, then the next one.
 # The app puts the messages on the "notifications" queue (its RABBITMQ_URL).
 #
 # The route answers non-2xx when a message was not accepted by the queue; wget then exits
