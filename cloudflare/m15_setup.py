@@ -87,6 +87,7 @@ ROUTES = [  # subdomain, port, label
     ("notifier", 6025, "Notification Service API"),
     ("whatsapp", 6026, "WhatsApp (Evolution API + manager)"),
     ("project", 3070, "Project & Modification Dashboard (LASER/UIC)"),
+    ("employee-master", 3140, "Employee Master Dashboard"),
     ("n8n", 5678, "n8n (editor: staff login; /webhook: public)"),
     ("sfg-api", 8090, "SFG API (public, no Cloudflare login)"),
 ]
