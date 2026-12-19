@@ -4,8 +4,10 @@
 # fails or times out, or when data_service refuses it (script turned off, already running, unknown job, bad key).
 # A script in dry mode on the dashboard does a dry run here too.
 #
-# To move a job to data_service, change its existing entry in config.ini (keep the schedule), never add a second one:
-#   command = sh /scripts/api/data-service-run.sh armouring-cards-sync
+# To move a job to data_service, change its existing entry in config.ini (keep the schedule), never add a second one;
+# a job no ofelia entry runs today (a Windows task, say) gets a new entry once its old trigger is off:
+#   command = sh /scripts/api/data-service-run.sh armouring-ted-sync-dockets
+# Not armouring-cards-sync: ofelia's entry calls the app's route, which also runs runClub; it stays on the route.
 #
 # Env (set in the ofelia container, not committed):
 #   DATA_SERVICE_API_KEY   must match RUNNER_API_KEY in data_service's .env.production
