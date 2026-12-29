@@ -194,6 +194,20 @@ services:
     networks:
       - infra
 
+  gmail-takeout:
+    build:
+      context: ./gmail-takeout
+    container_name: gmail-takeout
+    # One-shot; started on schedule by ofelia (docs/gmail-takeout.md)
+    restart: "no"
+
+    volumes:
+      - ./gmail-takeout/config:/config:ro
+      - ./gmail-takeout-data:/data
+
+    networks:
+      - infra
+
   ofelia:
     image: mcuadros/ofelia:latest
     container_name: ofelia
