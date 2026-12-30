@@ -237,6 +237,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./ofelia/config.ini:/etc/ofelia/config.ini:ro
       - ./ofelia/scripts/api:/scripts/api:ro
+      - costing:/mnt/costing:ro
 
     depends_on:
       - postgres-backup
