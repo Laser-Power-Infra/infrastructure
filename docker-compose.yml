@@ -194,6 +194,20 @@ services:
     networks:
       - infra
 
+  gmail-takeout:
+    build:
+      context: ./gmail-takeout
+    container_name: gmail-takeout
+    # One-shot; started on schedule by ofelia (docs/gmail-takeout.md)
+    restart: "no"
+
+    volumes:
+      - ./gmail-takeout/config:/config:ro
+      - ./gmail-takeout-data:/data
+
+    networks:
+      - infra
+
   ofelia:
     image: mcuadros/ofelia:latest
     container_name: ofelia
@@ -217,12 +231,13 @@ services:
       CURING_API_KEY: ${CURING_API_KEY}
       SFG_APP_SERVER: ${SFG_APP_SERVER}
       SFG_SYNC_API_KEY: ${SFG_SYNC_API_KEY}
+      DATA_SERVICE_API_KEY: ${DATA_SERVICE_API_KEY}
 
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./ofelia/config.ini:/etc/ofelia/config.ini:ro
       - ./ofelia/scripts/api:/scripts/api:ro
-      - costing:/mnt/costing:ro   # armouring-costing.sh lists and reads the costing Excel files
+      - costing:/mnt/costing:ro
 
     depends_on:
       - postgres-backup

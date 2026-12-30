@@ -1,0 +1,16 @@
+{
+  "drive": {
+    "owner": "owner@example.com",
+    "folder_id": "ID_OF_THE_TAKEOUT_FOLDER",
+    "min_free_gb": 50
+  },
+  "defaults": {
+    "since": "2026-12",
+    "include_spam_trash": false
+  },
+  "accounts": [
+    { "email": "first.person@example.com" },
+    { "email": "second.person@example.com", "since": "2026-10" },
+    { "email": "paused.person@example.com", "enabled": false }
+  ]
+}

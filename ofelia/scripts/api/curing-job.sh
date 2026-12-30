@@ -3,7 +3,8 @@
 # and each run does these jobs in order (container timezone IST):
 #
 #   sfg   SFG Dashboard API (factory LAN) -> table sfg_production: the drums received on the Sioplas lines,
-#         and the unload time of a drum (ERP "Entered" time, or the uploaded time of its Work-on-Grid entry)
+#         and the unload time of a drum (ERP "Entered" time, or the uploaded time of its Work-on-Grid entry),
+#         and the ERP stock of the Sioplas 4 WIP godown, which the transfer card reads
 #   sync  Curing Sheet + Sioplas drum sheet -> dashboard, then the rules, which queue the WhatsApp alerts
 #   w6    "Boiler reading missed": a shift that ended with no boiler reading / tank reading
 #   w3    "Curing Log not updated" watch
@@ -91,7 +92,38 @@ run_sfg() {
     else
       echo "WARN: ${api}/grid_production did not answer; unload times from Work-on-Grid are skipped in this run" >&2
     fi
-    printf ']}'
+    printf ']'
+    # ERP stock report (about 24,000 rows): the rows of the Sioplas 4 WIP godown go on as they are. They are
+    # what stands at Kharagpur now, by drum, for the transfer card. "stock" is sent only when the table
+    # answered with rows, so the app never takes "no answer" for "no stock".
+    if wget -qO "$raw" -T 120 "${api}/oracle_894e5742?limit=100000" && [ "$(head -c 2 "$raw")" = '[{' ]; then
+      printf ',"stock":['
+      sed -e 's/^\[//' -e 's/\]$//' -e 's/},{/}\n{/g' "$raw" \
+        | { grep '"GODOWN_CODE":"G0399"' || true; } \
+        | tr '\n' ',' | sed 's/,$//'
+      printf ']'
+    else
+      echo "WARN: ${api}/oracle_894e5742 (ERP stock report) did not answer; the transfer card keeps the stock of the last run" >&2
+    fi
+    # Party and order for the transfer card (MD's mapping, 09-Dec-2026): the HT core production-order rows and the
+    # stage lines of the Kharagpur HODs. Sent only when both tables answered; without them the card says "to confirm".
+    ord="$(mktemp)"
+    if wget -qO "$ord" -T 120 "${api}/oracle_prod_ord_ag_open_mc?limit=100000" && [ "$(head -c 2 "$ord")" = '[{' ] \
+      && wget -qO "$raw" -T 120 "${api}/input_api?limit=100000" && [ "$(head -c 2 "$raw")" = '[{' ]; then
+      printf ',"orders":['
+      sed -e 's/^\[//' -e 's/\]$//' -e 's/},{/}\n{/g' "$ord" \
+        | { grep '"SFG_LEVEL_4_NAME":"CORE INSULATED HT"' || true; } \
+        | tr '\n' ',' | sed 's/,$//'
+      printf '],"lines":['
+      sed -e 's/^\[//' -e 's/\]$//' -e 's/},{/}\n{/g' "$raw" \
+        | { grep -iE '"hod":"(kamalesh|mukesh sharma)' || true; } \
+        | tr '\n' ',' | sed 's/,$//'
+      printf ']'
+    else
+      echo "WARN: ${api} order tables did not answer; the transfer card shows party and order as to confirm" >&2
+    fi
+    rm -f "$ord"
+    printf '}'
   } > "$body"
   probe "$url" || return 1
   post "$url" "$body"

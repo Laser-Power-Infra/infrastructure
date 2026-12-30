@@ -15,3 +15,7 @@ clickhouse-logs
 postgres-backups
 
 cloudflare/secrets
+
+gmail-takeout/config/*
+!gmail-takeout/config/.gitkeep
+gmail-takeout-data
